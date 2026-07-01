@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Instant Private Flashcards</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --bg: #f5f7fb;
+            --card-bg: #ffffff;
+            --text: #333333;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .upload-zone {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            text-align: center;
+            border: 2px dashed #cbd5e1;
+            max-width: 400px;
+        }
+
+        .upload-btn-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            margin-top: 15px;
+        }
+
+        .btn-upload {
+            border: 2px solid var(--primary);
+            color: var(--primary);
+            background-color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .upload-btn-wrapper input[type=file] {
+            font-size: 100px;
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .app-container {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 { margin-bottom: 5px; color: #2c3e50; }
+        .counter { margin-bottom: 20px; font-size: 0.9rem; color: #666; }
+
+        .flashcard-container {
+            width: 350px;
+            height: 450px;
+            perspective: 1000px;
+            cursor: pointer;
+        }
+
+        .flashcard {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-radius: 15px;
+        }
+
+        .flashcard.flipped { transform: rotateY(180deg); }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 15px;
+            background: var(--card-bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            border: 1px solid #e1e8ed;
+        }
+
+        .card-front img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 15px;
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+            padding: 20px;
+            text-align: center;
+            background: linear-gradient(135deg, #ffffff 0%, #f9fbff 100%);
+        }
+
+        .student-name {
+            font-size: 2.2rem;
+            font-weight: bold;
+            color: #2c3e50;
+            margin: 0;
+        }
+
+        .controls {
+            margin-top: 30px;
+            display: flex;
+            gap: 15px;
+        }
+
+        button.nav-btn {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            box-shadow: 0 4px 6px rgba(74, 144, 226, 0.2);
+        }
+
+        button.shuffle-btn {
+            background-color: #2ecc71;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            box-shadow: 0 4px 6px rgba(46, 204, 113, 0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- START STATE: UPLOAD ZONE -->
+    <div class="upload-zone" id="uploadZone">
+        <h2>🔒 Private Student Flashcards</h2>
+        <p>Select your folder of downloaded images. Your photos never leave your computer.</p>
+        <div class="upload-btn-wrapper">
+            <button class="btn-upload">Select Photo Folder</button>
+            <input type="file" id="folderInput" webkitdirectory directory multiple />
+        </div>
+    </div>
+
+    <!-- MAIN STATE: THE APP -->
+    <div class="app-container" id="appContainer">
+        <h1 id="mainTitle">Student Flashcards</h1>
+        <div class="counter" id="counter">Card 1 of 1</div>
+
+        <div class="flashcard-container" onclick="flipCard()">
+            <div class="flashcard" id="card">
+                <div class="card-face card-front" id="cardFront"></div>
+                <div class="card-face card-back">
+                    <p class="student-name" id="studentName">Student Name</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="nav-btn" onclick="prevCard(event)">Previous</button>
+            <button class="shuffle-btn" onclick="shuffleCards(event)">Shuffle</button>
+            <button class="nav-btn" onclick="nextCard(event)">Next</button>
+        </div>
+    </div>
+
+    <script>
+        let students = [];
+        let currentIndex = 0;
+
+        const uploadZone = document.getElementById('uploadZone');
+        const appContainer = document.getElementById('appContainer');
+        const folderInput = document.getElementById('folderInput');
+        const card = document.getElementById('card');
+        const cardFront = document.getElementById('cardFront');
+        const studentName = document.getElementById('studentName');
+        const counter = document.getElementById('counter');
+
+        folderInput.addEventListener('change', function(e) {
+            const files = e.target.files;
+            students = [];
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                
+                // Only look at images, ignore hidden system files
+                if (file.type.startsWith('image/')) {
+                    // Extract name from file: "John Smith.jpg" -> "John Smith"
+                    let nameWithExtension = file.name;
+                    let cleanName = nameWithExtension.substring(0, nameWithExtension.lastIndexOf('.'));
+                    
+                    // Generate a local temporary web URL for the image
+                    let localImageURL = URL.createObjectURL(file);
+
+                    students.push({
+                        name: cleanName,
+                        photo: localImageURL
+                    });
+                }
+            }
+
+            if (students.length > 0) {
+                // Hide upload UI, show Flashcard UI
+                uploadZone.style.display = 'none';
+                appContainer.style.display = 'flex';
+                currentIndex = 0;
+                renderData();
+            } else {
+                alert("No image files found in that folder! Double-check your files.");
+            }
+        });
+
+        function renderData() {
+            const currentStudent = students[currentIndex];
+            cardFront.innerHTML = `<img src="${currentStudent.photo}" alt="Student Photo" draggable="false">`;
+            studentName.textContent = currentStudent.name;
+            counter.textContent = `Card ${currentIndex + 1} of ${students.length}`;
+        }
+
+        function flipCard() { card.classList.toggle('flipped'); }
+
+        function nextCard(event) {
+            event.stopPropagation();
+            currentIndex = (currentIndex + 1) % students.length;
+            updateCard();
+        }
+
+        function prevCard(event) {
+            event.stopPropagation();
+            currentIndex = (currentIndex - 1 + students.length) % students.length;
+            updateCard();
+        }
+
+        function shuffleCards(event) {
+            event.stopPropagation();
+            for (let i = students.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [students[i], students[j]] = [students[j], students[i]];
+            }
+            currentIndex = 0;
+            updateCard();
+        }
+
+        function updateCard() {
+            if(card.classList.contains('flipped')) {
+                card.classList.remove('flipped');
+                setTimeout(renderData, 200);
+            } else {
+                renderData();
+            }
+        }
+    </script>
+</body>
+</html>
